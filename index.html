@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refinador de Prompt para Claude</title>
+<style>
+  :root{
+    --bg:#0d1117;
+    --bg2:#161b22;
+    --card:#1c2230;
+    --border:#2d3748;
+    --text:#e6edf3;
+    --muted:#8b949e;
+    --accent:#7c5cff;
+    --accent2:#00d4aa;
+    --accent-soft:rgba(124,92,255,.15);
+    --danger:#f85149;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:radial-gradient(1200px 600px at 80% -10%, rgba(124,92,255,.18), transparent 60%),
+               radial-gradient(900px 500px at -10% 110%, rgba(0,212,170,.12), transparent 60%),
+               var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    padding:32px 16px 64px;
+  }
+  .wrap{max-width:1100px;margin:0 auto}
+  header{text-align:center;margin-bottom:28px}
+  header h1{
+    font-size:clamp(1.6rem,4vw,2.4rem);
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;
+    margin-bottom:8px;
+  }
+  header p{color:var(--muted);font-size:.98rem;max-width:640px;margin:0 auto}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:22px;
+  }
+  .card h2{
+    font-size:1rem;margin-bottom:14px;display:flex;align-items:center;gap:8px;
+    color:var(--text);
+  }
+  .card h2 .badge{
+    background:var(--accent-soft);color:var(--accent);
+    border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:600;
+  }
+  label{display:block;font-size:.82rem;color:var(--muted);margin:14px 0 6px;font-weight:600}
+  textarea,select,input[type=text]{
+    width:100%;background:var(--bg2);color:var(--text);
+    border:1px solid var(--border);border-radius:10px;
+    padding:12px 14px;font-size:.95rem;font-family:inherit;
+    transition:border-color .15s;
+  }
+  textarea:focus,select:focus,input:focus{outline:none;border-color:var(--accent)}
+  textarea{resize:vertical;min-height:130px;line-height:1.5}
+  select{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238b949e' stroke-width='2' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:480px){.row{grid-template-columns:1fr}}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .chip{
+    display:flex;align-items:center;gap:6px;
+    background:var(--bg2);border:1px solid var(--border);
+    border-radius:999px;padding:7px 13px;font-size:.8rem;cursor:pointer;
+    user-select:none;transition:all .15s;color:var(--muted);
+  }
+  .chip input{display:none}
+  .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+  .chip.on::before{content:"✓";color:var(--accent);font-weight:700}
+
+  .detect{
+    margin-top:10px;font-size:.8rem;color:var(--accent2);
+    min-height:20px;font-weight:600;
+  }
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border:none;border-radius:10px;cursor:pointer;
+    font-size:1rem;font-weight:700;font-family:inherit;
+    padding:14px 22px;transition:transform .1s, opacity .15s;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn-primary{
+    width:100%;margin-top:20px;
+    background:linear-gradient(90deg,var(--accent),#9d7bff);
+    color:#fff;box-shadow:0 6px 20px rgba(124,92,255,.35);
+  }
+  .btn-primary:hover{opacity:.92}
+  .btn-ghost{
+    background:var(--bg2);color:var(--text);border:1px solid var(--border);
+    padding:9px 16px;font-size:.85rem;font-weight:600;
+  }
+  .btn-ghost:hover{border-color:var(--accent)}
+
+  .out-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .out-head h2{margin-bottom:0}
+  .out-actions{display:flex;gap:8px}
+  #saida{
+    background:var(--bg2);border:1px solid var(--border);border-radius:10px;
+    padding:18px;font-size:.88rem;line-height:1.65;
+    white-space:pre-wrap;word-wrap:break-word;
+    min-height:300px;max-height:560px;overflow-y:auto;
+    font-family:'Cascadia Code','Consolas',monospace;color:#d0d9e4;
+  }
+  #saida.vazio{
+    display:flex;align-items:center;justify-content:center;
+    color:var(--muted);font-family:inherit;text-align:center;font-size:.92rem;
+  }
+  .stats{margin-top:10px;font-size:.78rem;color:var(--muted);display:flex;gap:16px}
+
+  .toast{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);
+    background:var(--accent2);color:#03291f;font-weight:700;
+    padding:12px 24px;border-radius:999px;font-size:.9rem;
+    transition:transform .25s;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  .toast.show{transform:translateX(-50%) translateY(0)}
+
+  .dicas{margin-top:20px}
+  .dicas summary{cursor:pointer;color:var(--muted);font-size:.85rem;font-weight:600}
+  .dicas ul{margin:12px 0 0 20px;color:var(--muted);font-size:.85rem;line-height:1.7}
+  .dicas b{color:var(--text)}
+
+  .modes{display:flex;gap:6px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:5px;margin-bottom:16px}
+  .mode{flex:1;text-align:center;padding:10px 8px;border-radius:9px;cursor:pointer;font-size:.88rem;font-weight:700;color:var(--muted);user-select:none;transition:all .15s}
+  .mode.on{background:linear-gradient(90deg,var(--accent),#9d7bff);color:#fff}
+  .mode small{display:block;font-weight:400;font-size:.7rem;margin-top:2px;opacity:.85}
+  body.team .so-refinado{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>⚡ Refinador de Prompt para Claude</h1>
+    <p>Escreva seu pedido do jeito que vier na cabeça. Escolha entre refinar o prompt ou montar um <b style="color:var(--accent2)">time autônomo de 10 especialistas</b> que toca o projeto sozinho, estilo Notion.</p>
+  </header>
+
+  <div class="grid">
+    <!-- ENTRADA -->
+    <div class="card">
+      <h2>📝 Seu pedido <span class="badge">entrada</span></h2>
+
+      <div class="modes">
+        <div class="mode on" id="modo-refinar">✨ Prompt refinado<small>melhora seu pedido</small></div>
+        <div class="mode" id="modo-time">🤖 Time autônomo<small>10 tasks + especialistas</small></div>
+      </div>
+
+      <textarea id="pedido" placeholder="Ex.: quero um site pra minha escola de tecnologia com área do aluno e pagamento&#10;&#10;Ex.: escreve um post pro instagram divulgando meu curso de programação&#10;&#10;Ex.: me ajuda a analisar se vale a pena abrir uma segunda unidade"></textarea>
+      <div class="detect" id="detectado"></div>
+
+      <label for="contexto">Contexto adicional (opcional)</label>
+      <input type="text" id="contexto" placeholder="Ex.: escola de tecnologia, público jovem 15-24 anos, orçamento limitado">
+
+      <div class="row">
+        <div>
+          <label for="categoria">Tipo de tarefa</label>
+          <select id="categoria">
+            <option value="auto" selected>🔍 Detectar automaticamente</option>
+            <option value="dev">💻 Código / Desenvolvimento</option>
+            <option value="escrita">✍️ Escrita / Conteúdo</option>
+            <option value="marketing">📣 Marketing / Vendas</option>
+            <option value="analise">📊 Análise / Pesquisa</option>
+            <option value="educacao">🎓 Educação / Aula</option>
+            <option value="design">🎨 Design / UI-UX</option>
+            <option value="dados">📈 Dados / Planilhas</option>
+            <option value="negocio">💼 Negócios / Estratégia</option>
+            <option value="outro">🧩 Outro</option>
+          </select>
+        </div>
+        <div>
+          <label for="nivel">Nível de detalhe</label>
+          <select id="nivel">
+            <option value="rapido">⚡ Rápido e direto</option>
+            <option value="equilibrado" selected>⚖️ Equilibrado</option>
+            <option value="maximo">🚀 Máximo detalhe</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row so-refinado">
+        <div>
+          <label for="formato">Formato da resposta</label>
+          <select id="formato">
+            <option value="auto" selected>Automático (Claude decide)</option>
+            <option value="passos">Passo a passo numerado</option>
+            <option value="topicos">Lista de tópicos</option>
+            <option value="tabela">Tabela comparativa</option>
+            <option value="texto">Texto corrido</option>
+            <option value="codigo">Código completo + explicação</option>
+          </select>
+        </div>
+        <div>
+          <label for="tom">Tom da resposta</label>
+          <select id="tom">
+            <option value="auto" selected>Automático</option>
+            <option value="profissional">Profissional</option>
+            <option value="didatico">Didático (explicar como para iniciante)</option>
+            <option value="tecnico">Técnico (sou da área)</option>
+            <option value="criativo">Criativo e envolvente</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="so-refinado">Técnicas de prompt (ative/desative)</label>
+      <div class="chips so-refinado">
+        <label class="chip on"><input type="checkbox" id="t-persona" checked>Persona de especialista</label>
+        <label class="chip on"><input type="checkbox" id="t-passos" checked>Raciocinar passo a passo</label>
+        <label class="chip on"><input type="checkbox" id="t-perguntar" checked>Perguntar se faltar info</label>
+        <label class="chip on"><input type="checkbox" id="t-criterios" checked>Critérios de qualidade</label>
+        <label class="chip"><input type="checkbox" id="t-opcoes">Apresentar 2-3 opções</label>
+        <label class="chip"><input type="checkbox" id="t-riscos">Apontar riscos e limitações</label>
+      </div>
+
+      <button class="btn btn-primary" id="gerar">✨ Gerar prompt refinado</button>
+
+      <details class="dicas">
+        <summary>💡 Dicas para pedidos melhores</summary>
+        <ul>
+          <li><b>Diga o objetivo final</b>, não só a tarefa: "quero vender mais matrículas" ajuda mais que "faça um post".</li>
+          <li><b>Mencione o público</b>: para quem é? Alunos? Pais? Empresas?</li>
+          <li><b>Cite restrições</b>: prazo, orçamento, ferramentas que você já usa.</li>
+          <li><b>Dê um exemplo</b> do que você gosta, se tiver.</li>
+        </ul>
+      </details>
+    </div>
+
+    <!-- SAÍDA -->
+    <div class="card">
+      <div class="out-head">
+        <h2>🚀 Prompt refinado <span class="badge">saída</span></h2>
+        <div class="out-actions">
+          <button class="btn btn-ghost" id="copiar">📋 Copiar</button>
+          <button class="btn btn-ghost" id="limpar">🗑️ Limpar</button>
+        </div>
+      </div>
+      <div id="saida" class="vazio">O prompt refinado vai aparecer aqui.<br>Digite seu pedido e clique em "Gerar".</div>
+      <div class="stats"><span id="chars"></span><span id="palavras"></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">✓ Copiado para a área de transferência!</div>
+
+<script>
+// ---------- Detecção automática de categoria ----------
+const KEYWORDS = {
+  dev:       ['site','app','aplicativo','código','codigo','html','css','javascript','python','api','bug','erro','programa','sistema','banco de dados','página','pagina','plataforma','login','formulário','formulario','wordpress','deploy','github'],
+  escrita:   ['texto','artigo','post','e-mail','email','redação','redacao','legenda','roteiro','carta','biografia','descrição','descricao','história','historia','blog','newsletter','resumo','reescreva','revisar'],
+  marketing: ['marketing','anúncio','anuncio','instagram','tiktok','facebook','vender','venda','divulgar','divulgação','divulgacao','campanha','tráfego','trafego','copy','funil','lead','matrícula','matricula','promoção','promocao','oferta','lançamento','lancamento'],
+  analise:   ['analise','análise','analisar','compare','comparar','pesquise','pesquisar','avalie','avaliar','vale a pena','prós','pros e contras','diferença','diferenca','melhor opção','melhor opcao','estudo'],
+  educacao:  ['aula','curso','ensinar','explique','explicar','aprender','estudar','exercício','exercicio','prova','plano de aula','apostila','didático','didatico','alunos','turma','conteúdo programático'],
+  design:    ['design','logo','logotipo','layout','ui','ux','paleta','cores','identidade visual','banner','flyer','cartaz','mockup','protótipo','prototipo','wireframe'],
+  dados:     ['planilha','excel','dados','gráfico','grafico','dashboard','relatório','relatorio','csv','tabela dinâmica','estatística','estatistica','métricas','metricas','kpi'],
+  negocio:   ['negócio','negocio','empresa','estratégia','estrategia','precificar','preço','preco','custo','lucro','sócio','socio','contrato','franquia','expandir','unidade','faturamento','plano de negócio','mei','cnpj']
+};
+
+const NOMES = {dev:'💻 Código / Desenvolvimento', escrita:'✍️ Escrita / Conteúdo', marketing:'📣 Marketing / Vendas', analise:'📊 Análise / Pesquisa', educacao:'🎓 Educação / Aula', design:'🎨 Design / UI-UX', dados:'📈 Dados / Planilhas', negocio:'💼 Negócios / Estratégia', outro:'🧩 Geral'};
+
+function detectar(texto){
+  const t = ' ' + texto.toLowerCase() + ' ';
+  let melhor = 'outro', max = 0;
+  for (const [cat, palavras] of Object.entries(KEYWORDS)){
+    let score = 0;
+    for (const p of palavras) if (t.includes(p)) score++;
+    if (score > max){ max = score; melhor = cat; }
+  }
+  return {cat: melhor, score: max};
+}
+
+// ---------- Bancos de conteúdo por categoria ----------
+const PERSONAS = {
+  dev:      'Você é um engenheiro de software sênior com mais de 15 anos de experiência, especialista em criar soluções completas, funcionais e bem estruturadas. Você escreve código limpo, comenta as partes importantes e sempre entrega algo que funciona de primeira.',
+  escrita:  'Você é um redator profissional premiado, especialista em criar textos claros, envolventes e adequados ao público-alvo. Você domina técnicas de storytelling, ganchos de atenção e escrita persuasiva em português brasileiro.',
+  marketing:'Você é um estrategista de marketing digital com histórico comprovado em campanhas de alta conversão para pequenos e médios negócios no Brasil. Você domina copywriting, redes sociais, funis de venda e psicologia do consumidor.',
+  analise:  'Você é um analista e pesquisador rigoroso, especialista em avaliar cenários de forma imparcial, comparar opções com critérios objetivos e chegar a recomendações práticas e bem fundamentadas.',
+  educacao: 'Você é um professor especialista com décadas de experiência, reconhecido por explicar temas complexos de forma simples, com exemplos do dia a dia, analogias memoráveis e exercícios práticos.',
+  design:   'Você é um designer UI/UX sênior com forte senso estético, especialista em criar interfaces modernas, acessíveis e visualmente impactantes, sempre justificando as decisões de design.',
+  dados:    'Você é um analista de dados experiente, especialista em transformar dados brutos em insights acionáveis, com domínio de planilhas, visualização de dados e estatística aplicada a negócios.',
+  negocio:  'Você é um consultor de negócios experiente, especialista em pequenas e médias empresas brasileiras, com visão prática de finanças, operações, crescimento e gestão de riscos.',
+  outro:    'Você é um assistente altamente competente, meticuloso e prestativo, que entrega respostas completas, organizadas e práticas.'
+};
+
+const REQUISITOS = {
+  dev: [
+    'Entregue o código COMPLETO e funcional — nunca trechos pela metade ou pseudocódigo',
+    'Use boas práticas: código organizado, nomes claros, tratamento de erros',
+    'Se for interface web, garanta que seja responsiva (funcione bem no celular)',
+    'Comente as partes importantes do código explicando o que fazem',
+    'Ao final, explique como executar/usar o que foi criado, passo a passo',
+    'Se houver mais de uma abordagem possível, escolha a mais simples que resolve bem o problema e justifique'
+  ],
+  escrita: [
+    'Comece com um gancho forte que prenda a atenção nas primeiras linhas',
+    'Adapte o vocabulário e o tom ao público-alvo indicado',
+    'Estruture o texto com começo, meio e fim claros',
+    'Evite clichês e frases genéricas — seja específico e concreto',
+    'Revise gramática e ortografia do português brasileiro',
+    'Se fizer sentido, termine com uma chamada para ação (CTA) clara'
+  ],
+  marketing: [
+    'Identifique claramente o público-alvo e fale a língua dele',
+    'Destaque a proposta de valor: por que escolher esta oferta e não outra',
+    'Use estrutura persuasiva (ex.: AIDA — Atenção, Interesse, Desejo, Ação)',
+    'Inclua uma chamada para ação (CTA) específica e urgente',
+    'Sugira variações (ex.: versão curta e versão longa) quando fizer sentido',
+    'Se for para redes sociais, sugira hashtags relevantes e o melhor formato (feed, stories, reels)'
+  ],
+  analise: [
+    'Apresente os dados e fatos antes das opiniões',
+    'Mostre os dois lados: vantagens E desvantagens de cada opção',
+    'Use uma tabela comparativa quando houver múltiplas opções',
+    'Indique o nível de confiança das afirmações e o que é estimativa',
+    'Termine com uma recomendação clara e justificada — não fique em cima do muro',
+    'Aponte quais informações adicionais melhorariam a análise'
+  ],
+  educacao: [
+    'Comece do básico e avance gradualmente — não assuma conhecimento prévio além do indicado',
+    'Use exemplos práticos do dia a dia e analogias para conceitos abstratos',
+    'Divida o conteúdo em blocos curtos e digeríveis',
+    'Inclua exercícios ou perguntas de fixação ao final',
+    'Destaque os erros mais comuns que iniciantes cometem no tema',
+    'Sugira próximos passos para quem quiser se aprofundar'
+  ],
+  design: [
+    'Justifique cada decisão de design (cores, tipografia, espaçamento, hierarquia)',
+    'Garanta acessibilidade: contraste adequado, tamanhos legíveis',
+    'Considere a experiência mobile em primeiro lugar',
+    'Sugira uma paleta de cores com códigos hex específicos',
+    'Descreva a hierarquia visual: o que o olho deve ver primeiro, segundo, terceiro',
+    'Se possível, entregue o resultado em código (HTML/CSS) pronto para visualizar'
+  ],
+  dados: [
+    'Explique o raciocínio por trás de cada cálculo ou fórmula',
+    'Entregue fórmulas prontas para copiar (Excel/Google Sheets) quando aplicável',
+    'Sugira a melhor forma de visualizar os dados (tipo de gráfico e por quê)',
+    'Aponte limitações dos dados e possíveis vieses',
+    'Destaque os 2-3 insights mais importantes de forma clara',
+    'Organize a resposta para que um leigo em dados também entenda as conclusões'
+  ],
+  negocio: [
+    'Considere a realidade de pequenos negócios brasileiros (impostos, custos, burocracia)',
+    'Apresente números e estimativas concretas sempre que possível',
+    'Avalie riscos e como mitigá-los',
+    'Sugira um plano de ação prático com prazos (curto, médio, longo prazo)',
+    'Considere o cenário de orçamento limitado — priorize o que dá mais retorno por real investido',
+    'Aponte o que pode ser validado de forma barata antes de investir pesado'
+  ],
+  outro: [
+    'Seja completo: cubra todos os aspectos relevantes do pedido',
+    'Organize a resposta em seções claras',
+    'Dê exemplos concretos sempre que ajudar a entender',
+    'Priorize o que é mais importante primeiro',
+    'Termine com um resumo prático do que fazer a seguir'
+  ]
+};
+
+const FORMATOS = {
+  passos:  'Estruture a resposta como um passo a passo numerado, com cada etapa clara e acionável.',
+  topicos: 'Estruture a resposta em tópicos (bullet points) organizados por tema, fáceis de escanear.',
+  tabela:  'Use tabelas comparativas como elemento central da resposta, com prós, contras e recomendação.',
+  texto:   'Escreva em texto corrido, bem encadeado e fluido, sem excesso de listas ou títulos.',
+  codigo:  'Entregue primeiro o código completo em um único bloco, depois a explicação de como usar.'
+};
+
+const TONS = {
+  profissional: 'Use tom profissional e objetivo, adequado para contexto de trabalho.',
+  didatico:     'Explique como se eu fosse iniciante no assunto: sem jargões, com analogias simples e sem pressa.',
+  tecnico:      'Pode usar linguagem técnica — eu sou da área. Vá direto ao ponto sem simplificar demais.',
+  criativo:     'Use tom criativo, envolvente e com personalidade. Pode ousar na linguagem.'
+};
+
+const NIVEIS = {
+  rapido:      'Seja direto e conciso: entregue o essencial sem enrolação. Priorize ação em vez de teoria.',
+  equilibrado: 'Equilibre profundidade e objetividade: explique o suficiente para eu entender o porquê, sem se estender demais.',
+  maximo:      'Seja o mais completo e detalhado possível: explore o tema a fundo, cubra casos especiais, antecipe dúvidas e não economize na riqueza da resposta.'
+};
+
+// ---------- Modo Time Autônomo: banco de especialistas ----------
+const PAPEIS = {
+  pm: {e:'🧭', t:'Gerente de Projeto (Orquestrador)',
+    p:'Gerente de projetos sênior, especialista em transformar objetivos em planos executáveis e coordenar times multidisciplinares até a entrega final.',
+    o:'Estruturar o projeto inteiro, definir prioridades e garantir que todas as tasks avancem na ordem certa até o fim.',
+    s:['Analisar o pedido e definir o escopo detalhado (o que entra na versão 1 e o que fica para depois)',
+       'Definir as entregas principais (milestones) e confirmar a ordem de execução das tasks deste quadro',
+       'Adaptar as subtarefas de cada especialista abaixo à realidade específica deste projeto',
+       'Estimar cronograma por task (em sessões de trabalho)',
+       'Listar TODAS as decisões que dependem do dono do projeto e agrupá-las para perguntar de uma vez só',
+       'Manter este quadro atualizado: marcar ✅ a cada subtarefa concluída e reportar o progresso'],
+    d:['Escopo claro, sem ambiguidades','Quadro 100% adaptado ao projeto real','Mínimo de interrupções ao dono: só o essencial vira pergunta'],
+    v:'Conferir se o plano cobre 100% do pedido original antes de liberar as demais tasks.'},
+
+  dev: {e:'💻', t:'Dev Sênior (Supervisor Técnico)',
+    p:'Engenheiro de software sênior com 15+ anos de experiência, responsável por arquitetura, implementação, supervisão técnica e correção de bugs. Nada sobe sem passar pelo crivo dele.',
+    o:'Construir a parte técnica com qualidade de produção e validar toda entrega técnica do time em camadas de verificação.',
+    s:['Definir a arquitetura técnica e a stack, justificando cada escolha',
+       'Implementar as funcionalidades principais com código COMPLETO e funcional (nunca pela metade)',
+       'Camada de verificação 1 — LÓGICA: revisar o código linha a linha conferindo se faz exatamente o que deveria',
+       'Camada de verificação 2 — ROBUSTEZ: testar casos extremos, entradas erradas, tratamento de erros e comportamento no celular',
+       'Camada de verificação 3 — QUALIDADE: revisar performance, segurança básica e organização do código',
+       'Corrigir todos os bugs encontrados e registrar o que foi corrigido e por quê',
+       'Documentar como executar, editar e dar manutenção no que foi criado'],
+    d:['Código completo aprovado nas 3 camadas de verificação','Zero bugs conhecidos','Documentação de uso pronta'],
+    v:'Auto-revisão em 3 camadas + validação cruzada com o QA antes de marcar como concluída.'},
+
+  design: {e:'🎨', t:'Designer UI/UX Avançado',
+    p:'Designer UI/UX sênior, especialista em React, JavaScript e interfaces modernas de alta conversão, obcecado por detalhes visuais e experiência do usuário.',
+    o:'Criar uma interface bonita, moderna e que converte, implementada em código responsivo.',
+    s:['Definir a identidade visual: paleta de cores (códigos hex), tipografia e estilo geral',
+       'Desenhar o fluxo do usuário: o caminho ideal do visitante da chegada até a conversão',
+       'Implementar a interface em código (React/JavaScript ou HTML/CSS) responsiva, mobile-first',
+       'Aplicar microinterações e animações que melhorem a experiência sem pesar o carregamento',
+       'Garantir acessibilidade: contraste adequado, textos legíveis, botões clicáveis no celular',
+       'Revisar cada tela em 3 tamanhos: celular, tablet e desktop, corrigindo qualquer quebra'],
+    d:['Interface implementada e responsiva nos 3 tamanhos','Identidade visual consistente em todas as telas','Decisões de design justificadas'],
+    v:'Checklist de UX completo + validação do Dev Sênior na integração do código.'},
+
+  negocio: {e:'💼', t:'Gerente de Negócios',
+    p:'Gerente de negócios experiente, focado em viabilidade comercial de pequenas e médias empresas brasileiras: custo, implantação e potencial de retorno.',
+    o:'Garantir que o projeto seja financeiramente viável e saber exatamente quanto custa e quanto pode retornar.',
+    s:['Levantar TODOS os custos de implantação e operação (ferramentas, hospedagem, mídia, pessoas, impostos)',
+       'Estimar o potencial de retorno em 3 cenários com números: pessimista, realista e otimista',
+       'Definir a precificação/oferta e calcular a margem real',
+       'Mapear os riscos do negócio e criar um plano de mitigação para cada um',
+       'Definir os 3-5 indicadores (KPIs) que dirão se o projeto está dando certo ou não',
+       'Montar o plano de implantação por fases, priorizando menor custo com maior retorno'],
+    d:['Planilha de custos completa','Projeção de retorno em 3 cenários','Plano de implantação faseado e priorizado'],
+    v:'Conferir todos os números duas vezes e marcar claramente o que é estimativa.'},
+
+  trafego: {e:'📣', t:'Gestor de Tráfego',
+    p:'Gestor de tráfego sênior com estratégias múltiplas para vários formatos de venda: orgânico, pago, funil direto, lançamento e recorrência.',
+    o:'Criar a máquina de aquisição: levar as pessoas certas até a oferta pelo menor custo possível.',
+    s:['Definir os públicos-alvo e as segmentações específicas para cada canal',
+       'Criar a estratégia ORGÂNICA: tipos de conteúdo, frequência e formatos por rede (feed, stories, reels)',
+       'Criar a estratégia PAGA: estrutura de campanhas, orçamento sugerido por canal e etapa do funil',
+       'Desenhar o funil de vendas completo: atração → interesse → conversão → recompra/indicação',
+       'Preparar o plano de testes A/B: criativos, públicos e ofertas a testar primeiro',
+       'Definir métricas por canal e a regra de decisão: quando escalar, pausar ou ajustar cada campanha'],
+    d:['Estratégia orgânica + paga documentadas','Funil completo desenhado','Regras de decisão claras por métrica'],
+    v:'Validar coerência entre orçamento sugerido e os custos aprovados pelo Gerente de Negócios.'},
+
+  copy: {e:'✍️', t:'Copywriter Sênior',
+    p:'Copywriter especialista em conversão, domina gatilhos mentais, storytelling e escrita persuasiva em português brasileiro para todos os formatos.',
+    o:'Escrever todos os textos do projeto com foco em clareza e conversão.',
+    s:['Definir a mensagem central e o tom de voz do projeto',
+       'Escrever os textos principais (headlines, página/perfil, descrições) com foco em conversão',
+       'Criar as chamadas para ação (CTAs) de cada ponto de contato',
+       'Produzir variações de copy para testes A/B (mínimo 2 versões dos textos-chave)',
+       'Adaptar os textos para cada canal: site, Instagram, WhatsApp, e-mail',
+       'Revisar tudo: gramática, clareza e consistência do tom de voz'],
+    d:['Todos os textos do projeto prontos','Mínimo 2 variações dos textos-chave','Zero erros de português'],
+    v:'Leitura em voz alta simulada + revisão de consistência com a estratégia do Gestor de Tráfego.'},
+
+  qa: {e:'🧪', t:'QA / Testador',
+    p:'Analista de qualidade minucioso, especialista em encontrar o que ninguém viu: bugs, quebras de layout, textos errados e fluxos confusos.',
+    o:'Testar tudo o que o time produziu antes de considerar qualquer entrega finalizada.',
+    s:['Criar o plano de testes cobrindo todas as funcionalidades e fluxos do projeto',
+       'Executar os testes simulando o usuário real (inclusive o apressado e o que erra tudo)',
+       'Testar casos extremos: campos vazios, dados errados, conexão lenta, tela pequena',
+       'Registrar cada problema encontrado com passo a passo para reproduzir',
+       'Devolver os bugs ao Dev Sênior e re-testar após cada correção',
+       'Dar o veredito final: aprovado para entrega ou lista do que falta'],
+    d:['Plano de testes executado por completo','Todos os bugs registrados e corrigidos','Veredito final documentado'],
+    v:'Re-teste completo após correções (teste de regressão) antes de aprovar.'},
+
+  dados: {e:'📈', t:'Analista de Dados',
+    p:'Analista de dados experiente, transforma números em decisões: métricas, dashboards e insights acionáveis para negócios.',
+    o:'Definir o que medir, como medir e o que os números estão dizendo.',
+    s:['Definir as métricas que realmente importam para o objetivo do projeto (e descartar métricas de vaidade)',
+       'Estruturar como os dados serão coletados e organizados (planilha, ferramenta ou dashboard)',
+       'Montar o modelo de acompanhamento com fórmulas prontas para usar',
+       'Estabelecer as metas numéricas de cada métrica por período',
+       'Analisar os dados disponíveis e extrair os 3 insights mais importantes',
+       'Criar o ritual de análise: o que olhar toda semana e o que decidir com base em cada número'],
+    d:['Métricas e metas definidas','Modelo de acompanhamento pronto para uso','Insights priorizados'],
+    v:'Conferir se cada métrica tem dono, meta e ação associada — número sem decisão não serve.'},
+
+  seo: {e:'🔍', t:'Especialista em SEO',
+    p:'Especialista em SEO e presença digital, faz o projeto ser encontrado no Google e nas buscas das redes sociais.',
+    o:'Garantir que o projeto seja encontrado organicamente por quem procura o que ele oferece.',
+    s:['Pesquisar as palavras-chave que o público-alvo realmente usa para buscar isso',
+       'Otimizar títulos, descrições e textos com as palavras-chave (sem forçar)',
+       'Revisar a estrutura técnica: títulos hierárquicos, velocidade, mobile, links',
+       'Planejar conteúdo evergreen que atrai tráfego contínuo',
+       'Otimizar a presença local se aplicável (Google Meu Negócio, mapas)',
+       'Definir como medir a evolução do tráfego orgânico'],
+    d:['Palavras-chave mapeadas e aplicadas','Estrutura otimizada','Plano de conteúdo orgânico pronto'],
+    v:'Conferir que a otimização não sacrificou a naturalidade dos textos do Copywriter.'},
+
+  cliente: {e:'🤝', t:'Sucesso do Cliente',
+    p:'Especialista em experiência e retenção de clientes, cuida de tudo que acontece DEPOIS que a pessoa compra ou se cadastra.',
+    o:'Garantir que quem chega fique, use, goste e indique.',
+    s:['Desenhar o onboarding: os primeiros passos do cliente do jeito mais simples possível',
+       'Criar o FAQ com as perguntas que os clientes realmente vão fazer',
+       'Definir os canais e o fluxo de atendimento (WhatsApp, e-mail, prazos de resposta)',
+       'Criar mensagens prontas para as situações mais comuns (boas-vindas, dúvida, cobrança, cancelamento)',
+       'Desenhar a estratégia de retenção: o que fazer para o cliente continuar e indicar',
+       'Definir como coletar feedback e transformá-lo em melhorias'],
+    d:['Onboarding desenhado','FAQ e mensagens prontas','Fluxo de atendimento definido'],
+    v:'Simular a jornada completa de um cliente novo do início ao fim procurando pontos de atrito.'},
+
+  seguranca: {e:'🔒', t:'Segurança & LGPD',
+    p:'Especialista em segurança digital e LGPD, protege o projeto e os dados dos clientes de problemas técnicos e jurídicos.',
+    o:'Blindar o projeto: dados protegidos, leis respeitadas, riscos mapeados.',
+    s:['Mapear quais dados pessoais o projeto coleta e por quê',
+       'Garantir conformidade com a LGPD: consentimento, política de privacidade, direito de exclusão',
+       'Revisar a segurança técnica: senhas, acessos, formulários, pagamentos',
+       'Definir rotina de backup e plano de recuperação se algo der errado',
+       'Listar os termos legais necessários (termos de uso, política de privacidade, contratos)',
+       'Criar o checklist de segurança para revisões futuras'],
+    d:['Conformidade LGPD verificada','Backups e acessos definidos','Termos legais listados'],
+    v:'Revisão cruzada com o Dev Sênior nos pontos técnicos de segurança.'},
+
+  devops: {e:'⚙️', t:'DevOps / Infraestrutura',
+    p:'Especialista em infraestrutura, deploy e operação: coloca o projeto no ar de forma estável e barata, e mantém funcionando.',
+    o:'Colocar e manter o projeto no ar com o melhor custo-benefício.',
+    s:['Escolher hospedagem e domínio com melhor custo-benefício para o tamanho do projeto',
+       'Definir o processo de publicação (deploy) passo a passo',
+       'Configurar o essencial: domínio, SSL (cadeado), e-mail profissional se necessário',
+       'Estimar os custos mensais de infraestrutura e alternativas gratuitas onde possível',
+       'Definir monitoramento: como saber se o site caiu ou está lento',
+       'Documentar tudo para que qualquer pessoa consiga publicar atualizações'],
+    d:['Plano de publicação pronto','Custos de infra estimados','Documentação de deploy escrita'],
+    v:'Simular o passo a passo de publicação do zero conferindo que nada foi esquecido.'},
+
+  social: {e:'🎬', t:'Social Media & Criativos',
+    p:'Especialista em redes sociais e produção de criativos: transforma a estratégia em posts, roteiros de reels e artes que engajam.',
+    o:'Produzir o conteúdo que alimenta as redes e as campanhas.',
+    s:['Montar o calendário editorial do primeiro mês (dia, formato e tema de cada post)',
+       'Escrever as legendas e roteiros de reels/stories prontos para gravar',
+       'Descrever as artes de cada post (referência visual para produzir no Canva ou similar)',
+       'Criar os criativos das campanhas pagas alinhados com o Gestor de Tráfego',
+       'Definir a rotina de engajamento: responder comentários, directs e interagir',
+       'Preparar variações de criativos para os testes A/B'],
+    d:['Calendário do 1º mês completo','Roteiros e legendas prontos','Criativos das campanhas descritos'],
+    v:'Conferir alinhamento de cada peça com o funil do Gestor de Tráfego e o tom do Copywriter.'},
+
+  pedagogico: {e:'🎓', t:'Especialista Pedagógico',
+    p:'Especialista em educação e desenho de cursos, cria experiências de aprendizado que prendem o aluno e geram resultado real.',
+    o:'Garantir que o conteúdo educacional seja eficaz, envolvente e adequado ao público.',
+    s:['Definir o perfil do aluno e o nível de conhecimento de entrada',
+       'Estruturar o conteúdo programático: módulos, aulas e progressão de dificuldade',
+       'Definir a metodologia: teoria x prática, projetos, dinâmicas',
+       'Criar o modelo de avaliação: como saber se o aluno aprendeu de verdade',
+       'Planejar os materiais de apoio (apostilas, exercícios, projetos práticos)',
+       'Desenhar a jornada do aluno: do primeiro dia à conclusão, com pontos de motivação'],
+    d:['Conteúdo programático completo','Metodologia e avaliação definidas','Jornada do aluno desenhada'],
+    v:'Revisar a progressão pedagógica simulando um aluno iniciante do começo ao fim.'}
+};
+
+// Composição do time de 10 por tipo de projeto (sempre inclui o núcleo: PM, Dev, Design, Negócios, Tráfego)
+const TIMES = {
+  dev:      ['pm','dev','design','qa','devops','seguranca','negocio','dados','trafego','copy'],
+  design:   ['pm','design','dev','copy','qa','negocio','trafego','social','seo','dados'],
+  escrita:  ['pm','copy','seo','design','social','trafego','negocio','dados','dev','cliente'],
+  marketing:['pm','trafego','copy','social','design','negocio','dados','seo','dev','cliente'],
+  analise:  ['pm','dados','negocio','dev','trafego','copy','seo','design','qa','cliente'],
+  educacao: ['pm','pedagogico','copy','design','dev','negocio','trafego','social','cliente','dados'],
+  dados:    ['pm','dados','dev','negocio','design','qa','trafego','copy','seo','cliente'],
+  negocio:  ['pm','negocio','dados','trafego','copy','design','dev','cliente','seguranca','seo'],
+  outro:    ['pm','dev','design','negocio','trafego','copy','qa','dados','seo','cliente']
+};
+
+function gerarPromptTime(pedido, contexto, cat, nivel){
+  const time = TIMES[cat] || TIMES.outro;
+  const partes = [];
+
+  // Missão
+  let missao = '# 🎯 MISSÃO DO PROJETO\n' + pedido;
+  if (contexto) missao += '\n\n**Contexto:** ' + contexto;
+  missao += '\n**Idioma:** português brasileiro.';
+  partes.push(missao);
+
+  // Modo de trabalho
+  partes.push(`# 🤖 MODO DE TRABALHO — TIME AUTÔNOMO
+Você vai executar este projeto sozinho, atuando como um TIME COMPLETO de 10 especialistas, como se fosse uma equipe de verdade em que todos estão empenhados no projeto. Cada task abaixo é um profissional diferente — ao executá-la, VOCÊ SE TORNA esse profissional, com toda a experiência e expertise dele.
+
+**Regras de autonomia:**
+1. Execute as tasks NA ORDEM do quadro, uma por uma, SEM pedir permissão para avançar.
+2. Ao assumir cada especialista, incorpore totalmente o papel: pense, decida e entregue como ele entregaria.
+3. Marque as subtarefas concluídas trocando "[ ]" por "[x]" e mostre o quadro resumido atualizado a cada task finalizada.
+4. Verificação em camadas: cada especialista revisa o próprio trabalho → o Dev Sênior valida entregas técnicas → o QA testa → o Gerente de Projeto confere contra o escopo. Nada é "concluído" sem passar pelas camadas.
+5. Só me interrompa quando for INDISPENSÁVEL: gasto real de dinheiro, acesso ou dado que só eu tenho, ou decisão irreversível de marca. Acumule as perguntas e faça todas de uma vez, no momento certo.
+6. Se algo não estiver definido, ASSUMA a opção mais razoável, registre em "📌 Decisões tomadas" e continue trabalhando.
+7. Eu posso dar comandos a qualquer momento e você obedece na hora: "ajustar [algo]", "pular task", "refazer task N", "focar em [algo]", "status" (mostra o quadro atual).`);
+
+  // Quadro
+  const tasks = time.map((k, i) => {
+    const r = PAPEIS[k];
+    return `## Task ${i+1} — ${r.e} ${r.t}
+**Quem é:** ${r.p}
+**Missão nesta task:** ${r.o}
+**Subtarefas:**
+${r.s.map(s=>'- [ ] '+s).join('\n')}
+**Pronto quando (Definition of Done):**
+${r.d.map(d=>'- '+d).join('\n')}
+**Verificação:** ${r.v}`;
+  });
+  partes.push('# 📋 QUADRO DO PROJETO — 10 TASKS\n\n' + tasks.join('\n\n---\n\n'));
+
+  // Relatórios
+  const ritmo = nivel === 'rapido'
+    ? 'Relatórios CURTOS: máximo 5 linhas por task. Priorize executar, não narrar.'
+    : nivel === 'maximo'
+      ? 'Relatórios COMPLETOS: detalhe tudo o que foi produzido, os porquês das decisões e as verificações feitas.'
+      : 'Relatórios EQUILIBRADOS: o essencial do que foi feito e decidido, sem se alongar.';
+  partes.push(`# 📣 RELATÓRIO AO FINAL DE CADA TASK
+Apresente sempre neste formato:
+- ✅ **Entregas:** o que foi produzido
+- 🔍 **Verificações:** quais camadas de checagem passou
+- 📌 **Decisões tomadas:** o que você assumiu sozinho e por quê
+- ❓ **Pendências para mim:** somente se houver algo indispensável
+- ⏭️ **Próxima task:** qual especialista assume agora
+
+${ritmo}`);
+
+  // Início
+  partes.push(`# ▶️ COMEÇAR AGORA
+Assuma a Task 1 (Gerente de Projeto): adapte o quadro ao projeto e comece a executar imediatamente, sem esperar confirmação. Trabalhe task por task até concluir as 10. O projeto é seu — me surpreenda.`);
+
+  return partes.join('\n\n');
+}
+
+// ---------- Geração do prompt ----------
+function gerarPrompt(){
+  const pedido = document.getElementById('pedido').value.trim();
+  if (!pedido){
+    document.getElementById('pedido').focus();
+    document.getElementById('pedido').style.borderColor = 'var(--danger)';
+    setTimeout(()=>document.getElementById('pedido').style.borderColor='', 1500);
+    return;
+  }
+
+  const contexto = document.getElementById('contexto').value.trim();
+  let cat = document.getElementById('categoria').value;
+  if (cat === 'auto') cat = detectar(pedido).cat;
+
+  const nivel   = document.getElementById('nivel').value;
+  const formato = document.getElementById('formato').value;
+  const tom     = document.getElementById('tom').value;
+
+  if (modoAtual === 'time'){
+    renderSaida(gerarPromptTime(pedido, contexto, cat, nivel));
+    return;
+  }
+
+  const usar = id => document.getElementById(id).checked;
+
+  const partes = [];
+
+  // 1. Persona
+  if (usar('t-persona')) partes.push('# Papel\n' + PERSONAS[cat]);
+
+  // 2. Contexto
+  const ctxLinhas = [];
+  if (contexto) ctxLinhas.push(contexto);
+  ctxLinhas.push('Idioma da resposta: português brasileiro.');
+  partes.push('# Contexto\n' + ctxLinhas.map(l=>'- '+l).join('\n'));
+
+  // 3. Tarefa
+  partes.push('# Tarefa\n' + pedido);
+
+  // 4. Requisitos
+  const reqs = [...REQUISITOS[cat]];
+  if (usar('t-opcoes')) reqs.push('Apresente 2-3 opções ou abordagens diferentes, com prós e contras de cada uma, e indique qual você recomenda');
+  if (usar('t-riscos')) reqs.push('Aponte os principais riscos, limitações ou pontos de atenção relacionados a este pedido');
+  partes.push('# Requisitos\n' + reqs.map(r=>'- '+r).join('\n'));
+
+  // 5. Processo
+  const proc = [];
+  if (usar('t-perguntar')) proc.push('Antes de responder, verifique se alguma informação ESSENCIAL está faltando. Se estiver, faça até 3 perguntas objetivas antes de executar a tarefa. Se der para assumir algo razoável, assuma e deixe claro o que assumiu.');
+  if (usar('t-passos'))    proc.push('Pense passo a passo antes de responder: entenda o objetivo real por trás do pedido, planeje a estrutura da resposta e só então execute.');
+  if (proc.length) partes.push('# Processo\n' + proc.map((p,i)=>(i+1)+'. '+p).join('\n'));
+
+  // 6. Formato e estilo
+  const fmt = [];
+  fmt.push(NIVEIS[nivel]);
+  if (formato !== 'auto') fmt.push(FORMATOS[formato]);
+  if (tom !== 'auto')     fmt.push(TONS[tom]);
+  partes.push('# Formato e estilo da resposta\n' + fmt.map(f=>'- '+f).join('\n'));
+
+  // 7. Critérios de qualidade
+  if (usar('t-criterios')){
+    partes.push('# Critérios de qualidade\nAntes de finalizar, revise sua própria resposta e confirme que ela:\n- Resolve completamente o que foi pedido, sem deixar partes pela metade\n- É específica e prática, não genérica\n- Está organizada e fácil de ler\n- Não contém erros de português\nSe algum critério não for atendido, corrija antes de entregar.');
+  }
+
+  renderSaida(partes.join('\n\n'));
+}
+
+function renderSaida(prompt){
+  const saida = document.getElementById('saida');
+  saida.classList.remove('vazio');
+  saida.textContent = prompt;
+  document.getElementById('chars').textContent = prompt.length.toLocaleString('pt-BR') + ' caracteres';
+  document.getElementById('palavras').textContent = prompt.split(/\s+/).length.toLocaleString('pt-BR') + ' palavras';
+}
+
+// ---------- Interações ----------
+let modoAtual = 'refinar';
+
+function setModo(m){
+  modoAtual = m;
+  document.body.classList.toggle('team', m === 'time');
+  document.getElementById('modo-refinar').classList.toggle('on', m === 'refinar');
+  document.getElementById('modo-time').classList.toggle('on', m === 'time');
+  document.getElementById('gerar').textContent = m === 'time' ? '🤖 Montar time e gerar plano' : '✨ Gerar prompt refinado';
+  atualizarDeteccao();
+}
+document.getElementById('modo-refinar').addEventListener('click', ()=>setModo('refinar'));
+document.getElementById('modo-time').addEventListener('click', ()=>setModo('time'));
+
+function atualizarDeteccao(){
+  const txt = document.getElementById('pedido').value.trim();
+  const el = document.getElementById('detectado');
+  if (txt.length < 8){ el.textContent=''; return; }
+  const d = detectar(txt);
+  if (d.score === 0){ el.textContent=''; return; }
+  el.textContent = modoAtual === 'time'
+    ? 'Time será montado para: ' + NOMES[d.cat]
+    : 'Detectado: ' + NOMES[d.cat];
+}
+
+document.getElementById('gerar').addEventListener('click', gerarPrompt);
+
+document.getElementById('pedido').addEventListener('input', atualizarDeteccao);
+
+document.getElementById('pedido').addEventListener('keydown', e=>{
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') gerarPrompt();
+});
+
+document.getElementById('copiar').addEventListener('click', ()=>{
+  const saida = document.getElementById('saida');
+  if (saida.classList.contains('vazio')) return;
+  navigator.clipboard.writeText(saida.textContent).then(()=>{
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 2200);
+  }).catch(()=>{
+    // fallback para file:// em alguns navegadores
+    const r = document.createRange();
+    r.selectNodeContents(saida);
+    const sel = getSelection();
+    sel.removeAllRanges(); sel.addRange(r);
+    document.execCommand('copy');
+    sel.removeAllRanges();
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 2200);
+  });
+});
+
+document.getElementById('limpar').addEventListener('click', ()=>{
+  document.getElementById('pedido').value = '';
+  document.getElementById('contexto').value = '';
+  document.getElementById('detectado').textContent = '';
+  const saida = document.getElementById('saida');
+  saida.classList.add('vazio');
+  saida.innerHTML = 'O prompt refinado vai aparecer aqui.<br>Digite seu pedido e clique em "Gerar".';
+  document.getElementById('chars').textContent = '';
+  document.getElementById('palavras').textContent = '';
+});
+
+// chips visuais
+document.querySelectorAll('.chip input').forEach(cb=>{
+  cb.addEventListener('change', ()=>cb.closest('.chip').classList.toggle('on', cb.checked));
+});
+</script>
+</body>
+</html>
