@@ -8,7 +8,7 @@ Transforme pedidos simples em prompts estruturados, detalhados e otimizados para
 
 1. Baixe ou clone este repositório:
    ```bash
-   git clone https://github.com/SEU-USUARIO/refinador-prompt.git
+   git clone https://github.com/brunobaldoino1/refinador-prompt.git
    ```
 2. Abra o arquivo `index.html` no navegador (dois cliques resolve)
 3. Digite seu pedido, clique em **Gerar** e copie o prompt pronto
